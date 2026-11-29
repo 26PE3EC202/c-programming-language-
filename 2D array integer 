@@ -1,0 +1,65 @@
+#include <stdlib.h>
+#include <stdbool.h>
+
+int parent[1000];
+
+int find(int x)
+{
+    if (parent[x] != x)
+        parent[x] = find(parent[x]);
+
+    return parent[x];
+}
+
+void unite(int x, int y)
+{
+    int px = find(x);
+    int py = find(y);
+
+    if (px != py)
+        parent[px] = py;
+}
+
+bool* friendRequests(int n, int** restrictions,
+                     int restrictionsSize, int* restrictionsColSize,
+                     int** requests, int requestsSize,
+                     int* requestsColSize, int* returnSize)
+{
+    bool* result = malloc(requestsSize * sizeof(bool));
+
+    *returnSize = requestsSize;
+
+    for (int i = 0; i < n; i++)
+        parent[i] = i;
+
+    for (int i = 0; i < requestsSize; i++)
+    {
+        int u = requests[i][0];
+        int v = requests[i][1];
+
+        int pu = find(u);
+        int pv = find(v);
+
+        bool valid = true;
+
+        for (int j = 0; j < restrictionsSize; j++)
+        {
+            int a = find(restrictions[j][0]);
+            int b = find(restrictions[j][1]);
+
+            if ((a == pu && b == pv) ||
+                (a == pv && b == pu))
+            {
+                valid = false;
+                break;
+            }
+        }
+
+        result[i] = valid;
+
+        if (valid)
+            unite(pu, pv);
+    }
+
+    return result;
+}
