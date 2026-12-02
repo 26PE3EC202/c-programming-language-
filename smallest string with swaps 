@@ -1,0 +1,88 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+// Find with path compression
+int find(int* parent, int i) {
+    if (parent[i] == i)
+        return i;
+    return parent[i] = find(parent, parent[i]);
+}
+
+// Union by attaching one root to another
+void unionSets(int* parent, int i, int j) {
+    int rootI = find(parent, i);
+    int rootJ = find(parent, j);
+    if (rootI != rootJ) {
+        parent[rootI] = rootJ;
+    }
+}
+
+// Comparator for sorting characters
+int cmpChar(const void* a, const void* b) {
+    return (*(char*)a - *(char*)b);
+}
+
+char* smallestStringWithSwaps(char* s, int** pairs, int pairsSize, int* pairsColSize) {
+    int n = strlen(s);
+    int* parent = (int*)malloc(n * sizeof(int));
+
+    // Initialize each index as its own parent
+    for (int i = 0; i < n; i++) {
+        parent[i] = i;
+    }
+
+    // Group connected indices
+    for (int i = 0; i < pairsSize; i++) {
+        unionSets(parent, pairs[i][0], pairs[i][1]);
+    }
+
+    // Count the size of each connected component
+    int* compSize = (int*)calloc(n, sizeof(int));
+    for (int i = 0; i < n; i++) {
+        int root = find(parent, i);
+        compSize[root]++;
+    }
+
+    // Allocate arrays to store characters for each component
+    char** groups = (char**)malloc(n * sizeof(char*));
+    for (int i = 0; i < n; i++) {
+        if (compSize[i] > 0) {
+            groups[i] = (char*)malloc(compSize[i] * sizeof(char));
+        } else {
+            groups[i] = NULL;
+        }
+    }
+
+    // Populate characters into their respective component groups
+    int* currentIdx = (int*)calloc(n, sizeof(int));
+    for (int i = 0; i < n; i++) {
+        int root = find(parent, i);
+        groups[root][currentIdx[root]++] = s[i];
+    }
+
+    // Sort the characters within each component
+    for (int i = 0; i < n; i++) {
+        if (compSize[i] > 1) {
+            qsort(groups[i], compSize[i], sizeof(char), cmpChar);
+        }
+    }
+
+    // Reconstruct the smallest string
+    memset(currentIdx, 0, n * sizeof(int));
+    for (int i = 0; i < n; i++) {
+        int root = find(parent, i);
+        s[i] = groups[root][currentIdx[root]++];
+    }
+
+    // Free dynamically allocated memory
+    for (int i = 0; i < n; i++) {
+        free(groups[i]);
+    }
+    free(groups);
+    free(parent);
+    free(compSize);
+    free(currentIdx);
+
+    return s;
+}
