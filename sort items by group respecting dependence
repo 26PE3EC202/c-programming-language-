@@ -1,0 +1,156 @@
+#include <stdio.h>
+#include <stdlib.h>
+
+// Helper function to perform Kahn's Topological Sort
+int* topoSort(int nodes, int** adj, int* adjSize, int* indegree, int* returnCount) {
+    int* result = (int*)malloc(nodes * sizeof(int));
+    int* queue = (int*)malloc(nodes * sizeof(int));
+    int front = 0, rear = 0, count = 0;
+
+    for (int i = 0; i < nodes; i++) {
+        if (indegree[i] == 0) {
+            queue[rear++] = i;
+        }
+    }
+
+    while (front < rear) {
+        int curr = queue[front++];
+        result[count++] = curr;
+
+        for (int i = 0; i < adjSize[curr]; i++) {
+            int next = adj[curr][i];
+            indegree[next]--;
+            if (indegree[next] == 0) {
+                queue[rear++] = next;
+            }
+        }
+    }
+
+    free(queue);
+    if (count != nodes) {
+        free(result);
+        *returnCount = 0;
+        return NULL; // Cycle detected
+    }
+
+    *returnCount = count;
+    return result;
+}
+
+/**
+ * Note: The returned array must be malloced, assume caller calls free().
+ */
+int* sortItems(int n, int m, int* group, int groupSize, int** beforeItems, int beforeItemsSize, int* beforeItemsColSize, int* returnSize) {
+    // 1. Assign unique virtual group IDs to ungrouped items (group[i] == -1)
+    int groupId = m;
+    for (int i = 0; i < n; i++) {
+        if (group[i] == -1) {
+            group[i] = groupId++;
+        }
+    }
+
+    // 2. Initialize adjacency lists and indegree arrays for both items and groups
+    int** itemAdj = (int**)malloc(n * sizeof(int*));
+    int* itemAdjSize = (int*)calloc(n, sizeof(int));
+    int* itemAdjCap = (int*)malloc(n * sizeof(int));
+    int* itemIndegree = (int*)calloc(n, sizeof(int));
+
+    for (int i = 0; i < n; i++) {
+        itemAdjCap[i] = 4;
+        itemAdj[i] = (int*)malloc(itemAdjCap[i] * sizeof(int));
+    }
+
+    int** groupAdj = (int**)malloc(groupId * sizeof(int*));
+    int* groupAdjSize = (int*)calloc(groupId, sizeof(int));
+    int* groupAdjCap = (int*)malloc(groupId * sizeof(int));
+    int* groupIndegree = (int*)calloc(groupId, sizeof(int));
+
+    for (int i = 0; i < groupId; i++) {
+        groupAdjCap[i] = 4;
+        groupAdj[i] = (int*)malloc(groupAdjCap[i] * sizeof(int));
+    }
+
+    // 3. Build graphs for items and groups
+    for (int i = 0; i < n; i++) {
+        for (int j = 0; j < beforeItemsColSize[i]; j++) {
+            int prev = beforeItems[i][j];
+
+            // Add directed edge: prev -> i
+            if (itemAdjSize[prev] == itemAdjCap[prev]) {
+                itemAdjCap[prev] *= 2;
+                itemAdj[prev] = (int*)realloc(itemAdj[prev], itemAdjCap[prev] * sizeof(int));
+            }
+            itemAdj[prev][itemAdjSize[prev]++] = i;
+            itemIndegree[i]++;
+
+            // If items belong to different groups, add edge: group[prev] -> group[i]
+            if (group[prev] != group[i]) {
+                int gPrev = group[prev];
+                int gCurr = group[i];
+                if (groupAdjSize[gPrev] == groupAdjCap[gPrev]) {
+                    groupAdjCap[gPrev] *= 2;
+                    groupAdj[gPrev] = (int*)realloc(groupAdj[gPrev], groupAdjCap[gPrev] * sizeof(int));
+                }
+                groupAdj[gPrev][groupAdjSize[gPrev]++] = gCurr;
+                groupIndegree[gCurr]++;
+            }
+        }
+    }
+
+    // 4. Perform Topological Sort on both levels
+    int itemOrderCount = 0, groupOrderCount = 0;
+    int* itemOrder = topoSort(n, itemAdj, itemAdjSize, itemIndegree, &itemOrderCount);
+    int* groupOrder = topoSort(groupId, groupAdj, groupAdjSize, groupIndegree, &groupOrderCount);
+
+    // Free graph memory
+    for (int i = 0; i < n; i++) free(itemAdj[i]);
+    free(itemAdj); free(itemAdjSize); free(itemAdjCap); free(itemIndegree);
+
+    for (int i = 0; i < groupId; i++) free(groupAdj[i]);
+    free(groupAdj); free(groupAdjSize); free(groupAdjCap); free(groupIndegree);
+
+    // If a cycle exists in either graph, no valid ordering is possible
+    if (!itemOrder || !groupOrder) {
+        free(itemOrder);
+        free(groupOrder);
+        *returnSize = 0;
+        return (int*)malloc(0);
+    }
+
+    // 5. Bucket sorted items into their respective groups
+    int** groupItems = (int**)malloc(groupId * sizeof(int*));
+    int* groupItemsSize = (int*)calloc(groupId, sizeof(int));
+    int* groupItemsCap = (int*)malloc(groupId * sizeof(int));
+
+    for (int i = 0; i < groupId; i++) {
+        groupItemsCap[i] = 4;
+        groupItems[i] = (int*)malloc(groupItemsCap[i] * sizeof(int));
+    }
+
+    for (int i = 0; i < n; i++) {
+        int item = itemOrder[i];
+        int g = group[item];
+        if (groupItemsSize[g] == groupItemsCap[g]) {
+            groupItemsCap[g] *= 2;
+            groupItems[g] = (int*)realloc(groupItems[g], groupItemsCap[g] * sizeof(int));
+        }
+        groupItems[g][groupItemsSize[g]++] = item;
+    }
+
+    // 6. Combine buckets according to the sorted group order
+    int* ans = (int*)malloc(n * sizeof(int));
+    int idx = 0;
+    for (int i = 0; i < groupId; i++) {
+        int g = groupOrder[i];
+        for (int j = 0; j < groupItemsSize[g]; j++) {
+            ans[idx++] = groupItems[g][j];
+        }
+        free(groupItems[g]);
+    }
+
+    free(groupItems); free(groupItemsSize); free(groupItemsCap);
+    free(itemOrder); free(groupOrder);
+
+    *returnSize = n;
+    return ans;
+}
